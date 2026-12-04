@@ -93,7 +93,7 @@ config KERNEL_ALLOC_SKB_PAGE_FRAG_DISABLE
 
 choice KERNEL_PREEMPTION
 	prompt "Kernel preemption level"
-	default KERNEL_PREEMPT
+	default KERNEL_PREEMPT_NONE
 
 config KERNEL_PREEMPT_NONE
 	bool "No Forced Preemption (Server)"
