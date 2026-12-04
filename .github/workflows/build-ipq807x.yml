@@ -40,17 +40,6 @@ jobs:
           git config user.name "github-actions"
           git config user.email "github-actions@github.com"
 
-      - name: Extract LLVM prebuilt (25.12)
-        run: |
-          set -euo pipefail
-          LLVM_VER="llvm-bpf-21.1.6.Linux-x86_64.tar.zst"
-          LLVM_URL="https://downloads.openwrt.org/releases/25.12-SNAPSHOT/targets/qualcommax/ipq807x/${LLVM_VER}"
-          mkdir -p dl
-          if [ ! -f "dl/${LLVM_VER}" ]; then
-            wget -q -O "dl/${LLVM_VER}" "${LLVM_URL}"
-          fi
-          tar --zstd -xf "dl/${LLVM_VER}"
-
       - name: Prepare fork (overlay + feeds + Go optimize)
         run: |
           set -euo pipefail

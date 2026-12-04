@@ -98,6 +98,14 @@ merge_config_stack() {
   require_seed_files
   info "Load single-device seed: custom/config/qnap_301w.config"
   cp -f "${SEED_CONFIG}" "${ROOT}/.config"
+  # On ARM64 build hosts, OpenWrt's Go 1.4 bootstrap is unsupported; use host Go if present
+  if [[ "$(uname -m)" == "aarch64" ]] && [[ -x "/usr/local/go/bin/go" ]]; then
+    info "ARM64 host detected: using external Go bootstrap (/usr/local/go)"
+    {
+      echo '# CONFIG_GOLANG_BUILD_BOOTSTRAP is not set'
+      echo 'CONFIG_GOLANG_EXTERNAL_BOOTSTRAP_ROOT="/usr/local/go"'
+    } >> "${ROOT}/.config"
+  fi
 }
 
 # Re-assert critical rootfs packages =y after make defconfig
