@@ -1,3 +1,8 @@
+From 285af2ff0847a326f6164fc1f63605fdf53c5fb8 Mon Sep 17 00:00:00 2001
+From: Markus Stenberg <markus.stenberg@iki.fi>
+Date: Thu, 12 Jun 2014 17:57:19 +0000
+Subject: [PATCH] um: mconsole: add exec command
+
 #
 # Minimalist mconsole exec patch 
 #
@@ -15,6 +20,7 @@
 #
 # - Nothing useful is done with stdin
 #
+---
 --- a/arch/um/drivers/mconsole.h
 +++ b/arch/um/drivers/mconsole.h
 @@ -85,6 +85,7 @@ extern void mconsole_cad(struct mc_reque
@@ -153,7 +159,7 @@
  	int (*init)(struct subprocess_info *info, struct cred *new);
 --- a/kernel/umh.c
 +++ b/kernel/umh.c
-@@ -29,6 +29,7 @@
+@@ -28,6 +28,7 @@
  #include <linux/uaccess.h>
  #include <linux/initrd.h>
  #include <linux/freezer.h>
@@ -161,7 +167,7 @@
  
  #include <trace/events/module.h>
  
-@@ -71,6 +72,28 @@ static int call_usermodehelper_exec_asyn
+@@ -70,6 +71,28 @@ static int call_usermodehelper_exec_asyn
  	flush_signal_handlers(current, 1);
  	spin_unlock_irq(&current->sighand->siglock);
  
@@ -190,7 +196,7 @@
  	/*
  	 * Initial kernel threads share ther FS with init, in order to
  	 * get the init root directory. But we've now created a new
-@@ -330,6 +353,20 @@ static void helper_unlock(void)
+@@ -329,6 +352,20 @@ static void helper_unlock(void)
  		wake_up(&running_helpers_waitq);
  }
  
