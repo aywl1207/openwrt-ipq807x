@@ -1,0 +1,20 @@
+NSS HW-accelerated SQM for IPQ807x (this fork).
+
+Requires: kmod-qca-nss-drv-qdisc, kmod-qca-nss-drv-igs, sqm-scripts-nss.
+Discipline: nssfq_codel only (cake/simple.qos software paths are NOT used).
+Hierarchy: nsstbl (shaper) → nssfq_codel (AQM), one tree per direction.
+
+Recommended LuCI settings:
+  - Queue discipline: fq_codel
+  - Queue setup script: nss-zk.qos
+  - Link rates: ~90–95% of real WAN throughput (kbit/s)
+  - Advanced (optional): eqdisc_opts / iqdisc_opts → "interval 50ms"
+  - Soft offload (firewall flow_offloading / flow_offloading_hw): OFF
+    (ECM + NSS own acceleration; SW/HW flow offload fights SQM)
+
+Fork defaults inside this script:
+  - codel interval 50ms if not overridden
+  - queue window 15ms (NSS firmware already buffers ~2×)
+  - never `ip link del` IFB or rmmod NSS modules (safer with ECM)
+  - does not delete a live ingress qdisc; adds a missing nssmirred filter only
+  - apply rate changes with /etc/init.d/sqm-nss-defer restart (not stock sqm restart)

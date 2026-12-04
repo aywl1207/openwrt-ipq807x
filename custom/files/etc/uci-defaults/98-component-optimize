@@ -1,0 +1,46 @@
+#!/bin/sh
+# Per-component first-boot tuning for QNAP QHora-301W (~1GB IPQ807x).
+# Safe defaults only — does not enable services that need user secrets.
+# Keep-settings: only fill unset knobs (do not clobber user settings).
+
+# --- zram-swap & syslog/cron defaults ----------------------------------------
+# Cap zram at 256MiB (LZO-RLE) and raise logd ring buffer to 256KB.
+if [ -n "$(uci -q get system.@system[0])" ]; then
+	[ -z "$(uci -q get system.@system[0].zram_size_mb)" ] && \
+		uci -q set system.@system[0].zram_size_mb='256'
+	[ -z "$(uci -q get system.@system[0].zram_comp_algo)" ] && \
+		uci -q set system.@system[0].zram_comp_algo='lzo-rle'
+	[ -z "$(uci -q get system.@system[0].log_size)" ] && \
+		uci -q set system.@system[0].log_size='256'
+	[ -z "$(uci -q get system.@system[0].log_buffer_size)" ] && \
+		uci -q set system.@system[0].log_buffer_size='256'
+	[ -z "$(uci -q get system.@system[0].cronloglevel)" ] && \
+		uci -q set system.@system[0].cronloglevel='9'
+	uci -q commit system
+fi
+
+# --- cloudflared (keep disabled; lighter logs when user enables) -------------
+if [ -n "$(uci -q get cloudflared.config)" ] || [ -f /etc/config/cloudflared ]; then
+	[ -z "$(uci -q get cloudflared.config.loglevel)" ] && \
+		uci -q set cloudflared.config.loglevel='warn'
+	[ -z "$(uci -q get cloudflared.config.logfile)" ] && \
+		uci -q set cloudflared.config.logfile='/tmp/cloudflared.log'
+	uci -q commit cloudflared
+fi
+
+# --- zram init enable --------------------------------------------------------
+[ -x /etc/init.d/zram ] && /etc/init.d/zram enable 2>/dev/null || true
+
+# --- pstore/ramoops crash log harvest + mem-watch ----------------------------
+[ -x /etc/init.d/pstore-save ] && /etc/init.d/pstore-save enable 2>/dev/null || true
+mkdir -p /root/crashlogs
+if [ -x /usr/sbin/mem-watch.sh ]; then
+	if [ -f /etc/crontabs/root ]; then
+		grep -q 'mem-watch.sh' /etc/crontabs/root 2>/dev/null || \
+			echo '*/5 * * * * /usr/sbin/mem-watch.sh' >> /etc/crontabs/root
+	else
+		echo '*/5 * * * * /usr/sbin/mem-watch.sh' > /etc/crontabs/root
+	fi
+fi
+
+exit 0

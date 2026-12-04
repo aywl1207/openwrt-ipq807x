@@ -1,0 +1,112 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: luci-app-dns-rewrites 1.1.5\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-08-15 21:20+0800\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "DNS Custom Rewrites"
+msgstr ""
+
+msgid "DNS Rewrites"
+msgstr ""
+
+msgid "Override DNS names on this router (dnsmasq)."
+msgstr ""
+
+msgid "<strong>Private IP</strong>: always return a fixed IPv4 (LAN / NAS). Local only — no public AAAA."
+msgstr ""
+
+msgid "<strong>Public</strong>: look up via upstream DNS (default local DoH 127.0.0.1#5053). Use when a private wildcard would wrongly catch the name."
+msgstr ""
+
+msgid "Name formats:"
+msgstr ""
+
+msgid "one host"
+msgstr ""
+
+msgid "all subdomains (not the apex name)"
+msgstr ""
+
+msgid "whole domain tree"
+msgstr ""
+
+msgid "More specific rules win over wildcards."
+msgstr ""
+
+msgid "Save &amp; Apply updates the config. dnsmasq restarts only if the file changed (Wi-Fi is not touched)."
+msgstr ""
+
+msgid "Settings"
+msgstr ""
+
+msgid "Public upstream"
+msgstr ""
+
+msgid "Optional. Empty = https-dns-proxy port, else 127.0.0.1#5053. Format host#port."
+msgstr ""
+
+msgid "Invalid format (example: 127.0.0.1#5053)"
+msgstr ""
+
+msgid "Description"
+msgstr ""
+
+msgid "Rules"
+msgstr ""
+
+msgid "Enabled"
+msgstr ""
+
+msgid "Domain"
+msgstr ""
+
+msgid "Domain is required"
+msgstr ""
+
+msgid "Invalid domain (use host.example.com, *.example.com, or .example.com)"
+msgstr ""
+
+msgid "Type"
+msgstr ""
+
+msgid "Private IP"
+msgstr ""
+
+msgid "Public"
+msgstr ""
+
+msgid "IPv4"
+msgstr ""
+
+msgid "IPv4 is required for Private IP"
+msgstr ""
+
+msgid "Note"
+msgstr ""
+
+msgid "optional"
+msgstr ""
+
+msgid "Generated config"
+msgstr ""
+
+msgid "Preview of %s"
+msgstr ""
+
+msgid "(not generated yet — use Save & Apply)"
+msgstr ""
+
+msgid "Applied; dnsmasq restarted if needed."
+msgstr ""
+
+msgid "No change; dnsmasq not restarted."
+msgstr ""
+
+msgid "Error: %s"
+msgstr ""
+
+msgid "Grant access to local DNS rewrite configuration"
+msgstr ""

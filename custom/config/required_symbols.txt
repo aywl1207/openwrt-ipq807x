@@ -1,0 +1,45 @@
+# Required Kconfig symbols after: qnap_301w.config + make defconfig
+# Format: one CONFIG_... per line (comments and blanks ignored).
+# Used by custom/scripts/verify-config.sh and CI.
+
+CONFIG_TARGET_qualcommax_ipq807x
+CONFIG_TARGET_qualcommax_ipq807x_DEVICE_qnap_301w
+CONFIG_PACKAGE_ipq-wifi-qnap_301w
+CONFIG_PACKAGE_wpad-openssl
+CONFIG_PACKAGE_kmod-phy-aquantia
+CONFIG_PACKAGE_kmod-qca-nss-drv
+CONFIG_PACKAGE_kmod-qca-nss-ecm
+CONFIG_PACKAGE_kmod-qca-nss-dp
+CONFIG_PACKAGE_kmod-qca-nss-crypto
+CONFIG_PACKAGE_nss-firmware-ipq807x
+CONFIG_PACKAGE_nss-eip-firmware
+CONFIG_PACKAGE_sqm-scripts
+CONFIG_PACKAGE_sqm-scripts-nss
+CONFIG_PACKAGE_kmod-qca-nss-drv-qdisc
+CONFIG_PACKAGE_kmod-qca-nss-drv-igs
+CONFIG_PACKAGE_tailscale
+CONFIG_PACKAGE_luci-app-tailscale-community
+CONFIG_PACKAGE_luci-i18n-tailscale-community-zh-tw
+CONFIG_PACKAGE_cloudflared
+CONFIG_PACKAGE_luci-app-cloudflared
+CONFIG_PACKAGE_https-dns-proxy
+CONFIG_PACKAGE_luci-app-https-dns-proxy
+CONFIG_PACKAGE_luci-app-dns-rewrites
+CONFIG_PACKAGE_luci-i18n-dns-rewrites-zh-tw
+CONFIG_PACKAGE_luci-app-wol-api
+CONFIG_PACKAGE_luci-i18n-wol-api-zh-tw
+CONFIG_PACKAGE_avahi-nodbus-daemon
+CONFIG_PACKAGE_udp-broadcast-relay-redux
+CONFIG_PACKAGE_luci-theme-argon
+CONFIG_PACKAGE_zram-swap
+CONFIG_PACKAGE_kmod-pstore
+CONFIG_PACKAGE_kmod-ramoops
+CONFIG_PACKAGE_kmod-reed-solomon
+CONFIG_PACKAGE_kmod-fs-f2fs
+CONFIG_PACKAGE_f2fs-tools
+CONFIG_PACKAGE_kmod-usb3
+CONFIG_PACKAGE_kmod-usb-storage
+CONFIG_PACKAGE_kmod-fs-ext4
+CONFIG_PACKAGE_block-mount
+CONFIG_PACKAGE_curl
+CONFIG_PACKAGE_tc-full

@@ -1,0 +1,526 @@
+#!/bin/sh
+# shellcheck disable=2086,3010,1091,3043,2034
+###############################################################################
+# nss-zk.qos -- HW-accelerated SQM for Qualcomm NSS (IPQ807x)
+# base: JuliusBairaktaris 20260216 + openwrt-ipq807x fork tweaks
+#
+# Flat qdisc hierarchy: nsstbl (shaper) -> nssfq_codel (AQM), per direction.
+# All packet scheduling is offloaded to the NSS co-processor (accel_mode 0).
+#
+# Requirements:
+#   - Platform:  IPQ807x (Qualcomm IPQ8074)
+#   - Packages:  iproute2, tc (or tc-tiny), sqm-scripts
+#   - Kmods:     kmod-qca-nss-drv-qdisc, kmod-qca-nss-drv-igs
+#
+# Repository: https://github.com/JuliusBairaktaris/sqm-scripts-nss
+# Maintainer: Julius Bairaktaris <julius@bairaktaris.de>
+#
+# Credits:
+#   @qosmio (https://github.com/qosmio/sqm-scripts-nss)
+#   @michaelchen644 (https://forum.openwrt.org/u/michaelchen644)
+#   @rickkdotnet (https://github.com/rickkdotnet/sqm-scripts-nss)
+#
+# Fork tweaks (custom_main_nss / ~1GB IPQ807x):
+#   - default codel interval 50ms (upstream 100ms) for snappier AQM
+#   - keep IFB + NSS modules loaded (ip link del ifb / rmmod panics)
+#   - never delete a live ingress qdisc; only add a missing nssmirred filter
+#   - a nsstbl without nssfq_codel is repaired, not treated as done
+#   - MAXQLIMIT 15ms (NSS firmware already buffers ~2x the configured limit;
+#     the old 80ms floor became ~160ms of extra latency)
+#
+
+. /lib/functions.sh
+. /lib/functions/network.sh
+. "${SQM_LIB_DIR}/defaults.sh"
+
+###############################################################################
+# Constants
+###############################################################################
+
+# Maximum queue depth in milliseconds. Used with speed and MTU to auto-calculate
+# the fq_codel packet limit when not set by the user.
+# 15ms compensates for NSS firmware buffering ~2x the configured limit,
+# yielding ~30ms effective queue depth.
+MAXQLIMIT_MS=15
+
+# Floor for auto-calculated queue limit. CoDel needs enough packets to measure.
+MINLIMIT=200
+
+###############################################################################
+# Utility functions
+###############################################################################
+
+# Verify the interface has an IP before proceeding.
+# PPPoE/DS-Lite/MAP interfaces may not have an IP yet at boot time;
+# we detect them by protocol and wait for hotplug to re-trigger SQM.
+# Static/DHCP interfaces always have IPs by the time SQM runs.
+check_addr() {
+	local proto iface_addr
+
+	proto=$(uci -q get "network.${IFACE}.proto")
+	case "$proto" in
+	pppoe|dslite|map) ;;
+	*) return 0 ;;
+	esac
+
+	network_get_ipaddr iface_addr "${IFACE}"
+	if [ -z "$iface_addr" ]; then
+		sqm_error "check_addr: no IP on ${IFACE} (proto=${proto}), waiting for hotplug or manual restart"
+		return 1
+	fi
+	sqm_debug "check_addr: ${IFACE} has IP ${iface_addr} (proto=${proto})"
+}
+
+# Auto-detect L2 overhead from UCI network config.
+#
+# Base:    18 bytes  (14 ethernet header + 4 FCS)
+# NSS:    + 4 bytes  (internal framing, always present)
+# PPPoE:  +10 bytes  (8 PPPoE header + 2 PPP protocol ID)
+# DS-Lite: +40 bytes (IPv6 header encapsulation)
+# MAP-E:  +20 bytes  (IPv4-in-IPv6 mapping)
+# VLAN:   + 4 bytes  (802.1Q tag, detected by dot in device name)
+#
+# Returns the overhead value on stdout.
+auto_detect_overhead() {
+	local proto device oh=22 # 18 ethernet + 4 NSS
+
+	proto=$(uci -q get "network.${IFACE}.proto")
+	device=$(uci -q get "network.${IFACE}.device")
+
+	case "$proto" in
+	pppoe)  oh=$((oh + 10)) ;;
+	dslite) oh=$((oh + 40)) ;;
+	map)    oh=$((oh + 20)) ;;
+	esac
+
+	# VLAN device names contain a dot (e.g. wan.7)
+	case "$device" in
+	*.*) oh=$((oh + 4)) ;;
+	esac
+
+	sqm_log "auto_detect_overhead: proto=${proto:-static} device=${device:-$IFACE} -> ${oh} bytes"
+	echo $oh
+}
+
+# Calculate the fq_codel packet limit from bandwidth, MTU, and delay.
+# Formula: limit = (speed_kbps * 125) * (delay_ms / 1000) / mtu
+# Clamps to MINLIMIT to ensure CoDel has enough headroom.
+calc_limit() {
+	local speed=$1 mtu=$2 delay_ms=$3
+	local limit
+
+	# get_mtu can be empty before the netdev is fully registered.
+	[ "$mtu" -ge 64 ] 2>/dev/null || mtu=1500
+	[ "$speed" -gt 0 ] 2>/dev/null || speed=0
+	[ "$delay_ms" -gt 0 ] 2>/dev/null || delay_ms=$MAXQLIMIT_MS
+	if [ "$speed" -eq 0 ]; then
+		echo $MINLIMIT
+		return
+	fi
+
+	limit=$(( speed * 125 * delay_ms / 1000 / mtu ))
+
+	if [ "$limit" -lt "$MINLIMIT" ]; then
+		sqm_debug "calc_limit: ${limit}p too low for CoDel, raising to ${MINLIMIT}p"
+		limit=$MINLIMIT
+	else
+		sqm_debug "calc_limit: ${limit}p (${speed} kbps, MTU ${mtu}, ${delay_ms}ms window)"
+	fi
+	echo $limit
+}
+
+# Resolve effective MTU (interface MTU + overhead) for a given direction.
+# Auto-detects overhead when OVERHEAD is 0 or unset.
+# Prints the effective MTU on stdout.
+calc_effective_mtu() {
+	local direction=$1
+	local mtu overhead
+
+	mtu=$(get_mtu $IFACE)
+	[ "$mtu" -ge 64 ] 2>/dev/null || mtu=1500
+	overhead="${OVERHEAD}"
+
+	if [ "${overhead}" -eq 0 ] 2>/dev/null || [ -z "${overhead}" ]; then
+		overhead=$(auto_detect_overhead)
+		sqm_log "${direction}: overhead not configured, auto-detected ${overhead} bytes"
+	fi
+
+	echo $((mtu + overhead))
+}
+
+###############################################################################
+# Qdisc setup
+###############################################################################
+
+# Add the root nsstbl (token bucket limiter) shaper.
+# Args: $1=interface  $2=speed_kbps  $3=burst_duration_us  $4=mtu
+add_nsstbl() {
+	local iface=$1 speed=$2 burst_us=$3 mtu=$4
+	local burst
+
+	sqm_debug "add_nsstbl: ${iface} rate=${speed}kbps burst=${burst_us}us mtu=${mtu}"
+
+	# Burst: tradeoff between CPU load and shaper strictness. The SQM default
+	# of 1000us is a good sweet spot for NSS -- minimal effect either way.
+	burst=$(get_burst ${mtu} ${speed} ${burst_us})
+	# Round to nearest MTU multiple for clean packet boundaries.
+	burst=$(( ((burst + mtu / 2) / mtu) * mtu ))
+
+	$TC qdisc add dev $iface root handle 1: \
+		nsstbl rate "${speed}kbit" burst "$burst" mtu "$mtu" accel_mode 0
+}
+
+# Add nssfq_codel as child of the root nsstbl.
+# Args: $1=interface  $2=speed_kbps  $3=target  $4=limit  $5=mtu  $6=qdisc_opts  $7=ecn
+#
+# ECN: The tc extension accepts ecn/noecn and the kernel module forwards the
+# flag to firmware (nss_codel.c: q->ecn = qopt->ecn), but testing confirms the
+# NSS firmware does NOT actually perform ECN marking — ecn_mark stays 0 even
+# with ECN-negotiated TCP flows and active CoDel drops. The firmware always
+# drops rather than marks. (Tested: NHSS.QSDK.12.5, kernel 6.12, Feb 2026.)
+#
+# We still forward the SQM ECN setting for forward-compatibility: if Qualcomm
+# fixes the firmware, ECN will start working without script changes.
+# If tc rejects the parameter (stock iproute2), we retry without it.
+add_nssfq_codel() {
+	local iface=$1 speed=$2 target=$3 limit=$4 mtu=$5 opts=$6 ecn=$7
+	local quantum
+
+	local ecn_opt=""
+
+	if [ -n "$ecn" ]; then
+		ecn_opt=$(get_ecn "$ecn")
+		sqm_debug "add_nssfq_codel: ECN requested: ${ecn} -> ${ecn_opt}"
+	fi
+
+	sqm_debug "add_nssfq_codel: ${iface} speed=${speed} target=${target} limit=${limit} mtu=${mtu} ecn=${ecn_opt:-none} opts=[${opts}]"
+
+	# --- interval ---
+	# CoDel interval = typical worst-case RTT. 50ms is snappier than the
+	# 100ms default on modern fibre without being as aggressive as 20–30ms.
+	# Override via LuCI: eqdisc_opts / iqdisc_opts → "interval 80ms" etc.
+	case "$opts" in
+	*interval*) ;;
+	*)
+		opts="interval 50ms ${opts}"
+		sqm_debug "add_nssfq_codel: no interval specified, defaulting to 50ms"
+		;;
+	esac
+
+	# --- quantum ---
+	# Bytes dequeued per round. At MTU, all packets have equal weight.
+	# Lower quantum gives small packets (games, VoIP) higher dequeue priority.
+	# At <100 Mbps, default to ~MTU/5 per bufferbloat.net best practices.
+	case "$opts" in
+	*quantum*) ;;
+	*)
+		quantum=$mtu
+		if [ "$speed" -lt 100000 ]; then
+			quantum=$(((mtu / 5) + 1))
+			sqm_debug "add_nssfq_codel: speed <100Mbps, quantum lowered to ${quantum}"
+		else
+			sqm_debug "add_nssfq_codel: quantum set to MTU (${quantum})"
+		fi
+		opts="$(get_quantum ${quantum}) ${opts}"
+		;;
+	esac
+
+	# --- flows ---
+	# Number of hash buckets for flow classification. 1024 is the nssfq_codel default.
+	case "$opts" in
+	*flows*) ;;
+	*) opts="flows 1024 ${opts}" ;;
+	esac
+
+	# shellcheck disable=2046
+	# Try with ECN parameter first; fall back without if tc rejects it
+	# (stock iproute2 prints "Illegal, ECN not supported" and exits 1).
+	if [ -n "$ecn_opt" ]; then
+		$TC qdisc add dev $iface parent 1: handle 10: nssfq_codel \
+			$(get_limit "$limit") $(get_target "$target" "$speed") \
+			${opts} ${ecn_opt} set_default accel_mode 0 2>/dev/null && return 0
+		sqm_warn "add_nssfq_codel: tc rejected '${ecn_opt}' — install patched iproute2 for ECN control. Retrying without."
+	fi
+
+	$TC qdisc add dev $iface parent 1: handle 10: nssfq_codel \
+		$(get_limit "$limit") $(get_target "$target" "$speed") \
+		${opts} set_default accel_mode 0
+}
+
+###############################################################################
+# Direction setup
+###############################################################################
+
+_has_nsstbl() {
+	$TC qdisc show dev "$1" 2>/dev/null | grep -q nsstbl
+}
+
+_has_nssfq() {
+	$TC qdisc show dev "$1" 2>/dev/null | grep -q nssfq_codel
+}
+
+_has_nssmirred() {
+	$TC filter show dev "$1" parent ffff: 2>/dev/null | grep -q nssmirred
+}
+
+# Add ingress + nssmirred only when missing. Never delete a live ingress
+# qdisc — that is the act_nssmirred panic path on IPQ807x.
+_ensure_redirect() {
+	if $TC qdisc show dev $IFACE 2>/dev/null | grep -q 'ffff:'; then
+		if _has_nssmirred "$IFACE"; then
+			return 0
+		fi
+		sqm_log "ingress: adding missing nssmirred on ${IFACE}"
+		$TC filter add dev $IFACE parent ffff: protocol all \
+			u32 match u32 0 0 action nssmirred redirect dev $DEV fromdev $IFACE || {
+			sqm_error "ingress: failed to add redirect filter"
+			return 1
+		}
+		return 0
+	fi
+
+	$TC qdisc add dev $IFACE handle ffff: ingress || {
+		sqm_error "ingress: failed to add ingress qdisc"
+		return 1
+	}
+	$TC filter add dev $IFACE parent ffff: protocol all \
+		u32 match u32 0 0 action nssmirred redirect dev $DEV fromdev $IFACE || {
+		sqm_error "ingress: failed to add redirect filter"
+		return 1
+	}
+}
+
+_has_carrier() {
+	local dev="$1" car
+	[ -e "/sys/class/net/${dev}/carrier" ] || return 1
+	car=$(cat "/sys/class/net/${dev}/carrier" 2>/dev/null)
+	[ "$car" = "1" ]
+}
+
+_nss_ready() {
+	[ -d /sys/module/qca_nss_drv ] && [ -d /proc/sys/dev/nss ]
+}
+
+_wait_nss() {
+	local i=0
+
+	_nss_ready && return 0
+	# Hotplug already waited in a detached process. Do not stall it again.
+	if [ "${SQM_NO_WAIT:-0}" = 1 ]; then
+		sqm_log "_wait_nss: NSS not ready, defer"
+		return 1
+	fi
+	while [ "$i" -lt 20 ]; do
+		sleep 1
+		i=$((i + 1))
+		_nss_ready && return 0
+	done
+	sqm_error "_wait_nss: NSS driver not ready"
+	return 1
+}
+
+egress() {
+	local mtu
+
+	[ -z "$ETARGET" ] && ETARGET="5ms"
+
+	mtu=$(calc_effective_mtu "egress")
+	[ -z "$ELIMIT" ] && ELIMIT=$(calc_limit ${UPLINK} ${mtu} ${MAXQLIMIT_MS})
+
+	# Never tear down a live nsstbl. A shaper without AQM is not "done":
+	# the next start only adds the missing nssfq_codel child.
+	if _has_nsstbl "$IFACE" && _has_nssfq "$IFACE"; then
+		sqm_log "egress: nsstbl already on ${IFACE}, skip"
+		return 0
+	fi
+
+	if _has_nsstbl "$IFACE"; then
+		sqm_log "egress: nsstbl present without nssfq_codel on ${IFACE}"
+	else
+		add_nsstbl ${IFACE} ${UPLINK} ${ESHAPER_BURST_DUR_US} ${mtu} || {
+			sqm_error "egress: failed to add nsstbl shaper"
+			return 1
+		}
+	fi
+
+	# shellcheck disable=2153
+	add_nssfq_codel ${IFACE} ${UPLINK} ${ETARGET} ${ELIMIT} ${mtu} "${EQDISC_OPTS}" "${EECN}" || {
+		sqm_error "egress: failed to add nssfq_codel"
+		return 1
+	}
+}
+
+ingress() {
+	local mtu
+
+	[ -z "$ITARGET" ] && ITARGET="5ms"
+
+	mtu=$(calc_effective_mtu "ingress")
+	[ -z "$ILIMIT" ] && ILIMIT=$(calc_limit ${DOWNLINK} ${mtu} ${MAXQLIMIT_MS})
+
+	# Create IFB device for ingress shaping and redirect all inbound traffic to it.
+	# Reuse existing IFB to avoid kernel crashes on link up under high load.
+	if ! [ -e /sys/devices/virtual/net/$DEV ]; then
+		$IP link add name $DEV type ifb
+		sqm_log "ingress: created $DEV"
+	fi
+	$IP link set dev $DEV up
+
+	_ensure_redirect || return 1
+
+	# Fully up already — do not delete ingress/nssmirred (IPQ807x panic).
+	if _has_nsstbl "$DEV" && _has_nssfq "$DEV"; then
+		sqm_log "ingress: nsstbl already on ${DEV}, skip"
+		return 0
+	fi
+
+	if _has_nsstbl "$DEV"; then
+		sqm_log "ingress: nsstbl present without nssfq_codel on ${DEV}"
+	else
+		add_nsstbl ${DEV} ${DOWNLINK} ${ISHAPER_BURST_DUR_US} ${mtu} || {
+			sqm_error "ingress: failed to add nsstbl shaper"
+			return 1
+		}
+	fi
+
+	# shellcheck disable=2153
+	add_nssfq_codel ${DEV} ${DOWNLINK} ${ITARGET} ${ILIMIT} ${mtu} "${IQDISC_OPTS}" "${IECN}" || {
+		sqm_error "ingress: failed to add nssfq_codel"
+		return 1
+	}
+}
+
+###############################################################################
+# SQM lifecycle
+###############################################################################
+
+sqm_prepare_script() {
+	local module
+
+	if [ ! -d /sys/module/ifb ]; then
+		insmod ifb numifbs=0 2>>"${OUTPUT_TARGET}" || {
+			sqm_error "sqm_prepare_script: failed to load ifb module"
+			return 1
+		}
+	fi
+
+	for module in qca_nss_qdisc act_nssmirred; do
+		if [ ! -d /sys/module/$module ]; then
+			sqm_log "sqm_prepare_script: loading $module"
+			modprobe -v $module 2>>"${OUTPUT_TARGET}" || {
+				sqm_error "sqm_prepare_script: failed to load $module"
+				return 1
+			}
+		fi
+	done
+}
+
+# Both directions that have a non-zero rate must have shaper + AQM.
+# Ingress also needs the nssmirred redirect. Used to skip a no-op start
+# without hiding a half-applied tree.
+_shape_complete() {
+	local eg_ok=1 in_ok=1
+
+	if [ "${UPLINK:-0}" -ne 0 ] 2>/dev/null; then
+		_has_nsstbl "$IFACE" && _has_nssfq "$IFACE" || eg_ok=0
+	fi
+	if [ "${DOWNLINK:-0}" -ne 0 ] 2>/dev/null; then
+		_has_nsstbl "$DEV" && _has_nssfq "$DEV" && _has_nssmirred "$IFACE" || in_ok=0
+	fi
+	[ "$eg_ok" = 1 ] && [ "$in_ok" = 1 ]
+}
+
+sqm_start() {
+	local protocol
+
+	[ -n "$IFACE" ] || return 1
+
+	network_get_protocol protocol "$IFACE"
+
+	if [ "$protocol" = "wireguard" ]; then
+		sqm_error "sqm_start: Wireguard (${IFACE}) is not supported by NSS"
+		return 1
+	fi
+
+	DEV="ifb@${IFACE}"
+
+	# Boot / ifup race: skip until the wire is actually up. Hotplug retries.
+	if ! _has_carrier "$IFACE"; then
+		sqm_log "sqm_start: no carrier on ${IFACE}, defer"
+		return 0
+	fi
+
+	if _shape_complete; then
+		sqm_log "sqm_start: already active on ${IFACE} / ${DEV}"
+		return 0
+	fi
+
+	if ! _wait_nss; then
+		# Detached hotplug will retry. Do not fail the boot service for that.
+		[ "${SQM_NO_WAIT:-0}" = 1 ] && return 0
+		return 1
+	fi
+
+	ipt_log_restart
+	check_addr || return $?
+	sqm_prepare_script || return $?
+
+	if [ "${UPLINK}" -ne 0 ]; then
+		CUR_DIRECTION="egress"
+		if fn_exists egress && egress; then
+			sqm_log "sqm_start: egress shaping activated"
+		else
+			sqm_warn "sqm_start: egress setup failed"
+		fi
+	else
+		SILENT=1 $TC qdisc del dev ${IFACE} root 2>/dev/null
+		sqm_log "sqm_start: egress shaping disabled (UPLINK=0)"
+	fi
+
+	if [ "${DOWNLINK}" -ne 0 ]; then
+		CUR_DIRECTION="ingress"
+		if fn_exists ingress && ingress; then
+			sqm_log "sqm_start: ingress shaping activated"
+		else
+			sqm_warn "sqm_start: ingress setup failed"
+		fi
+	else
+		SILENT=1 $TC qdisc del dev ${DEV} root 2>/dev/null
+		sqm_log "sqm_start: ingress shaping disabled (DOWNLINK=0)"
+	fi
+
+	return 0
+}
+
+sqm_stop() {
+	[ -n "$IFACE" ] || return 1
+
+	DEV="ifb@${IFACE}"
+	sqm_log "sqm_stop: tearing down SQM on ${IFACE} (${DEV})"
+
+	# Tear down shapers first, IFB last. Do NOT `ip link del` the IFB.
+	# Deleting ingress while WAN has carrier has panicked act_nssmirred;
+	# only drop ingress after the IFB is down and idle.
+	if [ -e /sys/devices/virtual/net/$DEV ]; then
+		SILENT=1 $TC qdisc del dev $DEV root 2>/dev/null
+		$IP link set dev $DEV down
+	fi
+	SILENT=1 $TC qdisc del dev $IFACE root 2>/dev/null
+	if ! _has_carrier "$IFACE"; then
+		SILENT=1 $TC qdisc del dev $IFACE ingress 2>/dev/null
+	else
+		sqm_debug "sqm_stop: leaving ingress on ${IFACE} (carrier up — NSS-safe)"
+	fi
+	sqm_log "sqm_stop: removed qdiscs (IFB kept)"
+
+	ipt_log_rewind
+
+	# Never unload NSS qdisc modules on stop:
+	#   - qca_nss_qdisc is shared with ECM / other offload paths
+	#   - rmmod under load has crashed IPQ807x boards
+	sqm_debug "sqm_stop: keeping NSS modules loaded (safer for restart)"
+
+	return 0
+}
+
+# vim: ft=sh ts=2 sw=2 sts=2 et

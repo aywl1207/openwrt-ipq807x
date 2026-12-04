@@ -1,0 +1,131 @@
+name: Build QNAP-301W 25.12 NSS
+
+# Self-hosted single-device build for QNAP QHora-301W (OpenWrt 25.12 + NSS 12.5).
+# Cache policy (self-hosted): preserve dl/ download cache across runs.
+
+on:
+  workflow_dispatch:
+    inputs:
+      make_latest:
+        description: 'Mark GitHub Release as Latest'
+        required: false
+        default: 'false'
+        type: choice
+        options:
+          - 'false'
+          - 'true'
+
+permissions:
+  contents: write
+
+jobs:
+  prepare:
+    name: Prepare
+    runs-on: self-hosted
+    steps:
+      - name: Cleanup build outputs (keep dl/ download cache)
+        run: |
+          set -euo pipefail
+          find . -maxdepth 1 ! -name 'dl' ! -name '.' ! -name '..' -exec rm -rf {} +
+          mkdir -p dl
+          du -sh dl 2>/dev/null || true
+
+      - name: Checkout
+        uses: actions/checkout@v6.0.2
+        with:
+          clean: false
+
+      - name: Git identity
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@github.com"
+
+      - name: Extract LLVM prebuilt (25.12)
+        run: |
+          set -euo pipefail
+          LLVM_VER="llvm-bpf-21.1.6.Linux-x86_64.tar.zst"
+          LLVM_URL="https://downloads.openwrt.org/releases/25.12-SNAPSHOT/targets/qualcommax/ipq807x/${LLVM_VER}"
+          mkdir -p dl
+          if [ ! -f "dl/${LLVM_VER}" ]; then
+            wget -q -O "dl/${LLVM_VER}" "${LLVM_URL}"
+          fi
+          tar --zstd -xf "dl/${LLVM_VER}"
+
+      - name: Prepare fork (overlay + feeds + Go optimize)
+        run: |
+          set -euo pipefail
+          chmod +x custom/scripts/*.sh
+          ./custom/scripts/prepare.sh --feeds
+
+      - name: Config + defconfig + verify
+        run: |
+          set -euo pipefail
+          source custom/scripts/common.sh
+          merge_config_stack
+          make defconfig
+          force_device_rootfs_packages
+          make defconfig
+          ./custom/scripts/verify-config.sh
+          ./custom/scripts/verify-overlay.sh
+
+  download:
+    name: Download
+    runs-on: self-hosted
+    needs: prepare
+    steps:
+      - name: Download package sources
+        run: |
+          set -euo pipefail
+          make download -j"$(nproc)" V=s || make download -j1 V=s
+          du -sh dl 2>/dev/null || true
+
+  build_tools:
+    name: Tools
+    runs-on: self-hosted
+    needs: download
+    steps:
+      - name: Build tools
+        run: make tools/install -j"$(nproc)" V=s || make tools/install -j1 V=s
+
+  build_toolchain:
+    name: Toolchain
+    runs-on: self-hosted
+    needs: build_tools
+    steps:
+      - name: Build toolchain
+        env:
+          KBUILD_BUILD_USER: openwrt
+          KBUILD_BUILD_HOST: build-server
+        run: make toolchain/install -j"$(nproc)" V=s || make toolchain/install -j1 V=s
+
+  build_images:
+    name: Images
+    runs-on: self-hosted
+    needs: build_toolchain
+    steps:
+      - name: Build QNAP-301W firmware
+        env:
+          KBUILD_BUILD_USER: openwrt
+          KBUILD_BUILD_HOST: build-server
+        run: make -j"$(nproc)" V=s || make -j1 V=s
+
+  release:
+    name: Release
+    runs-on: self-hosted
+    needs: build_images
+    steps:
+      - name: Date stamp
+        run: echo "NOW=$(date +%F-%H%M)" >> "$GITHUB_ENV"
+
+      - name: Create release
+        uses: ncipollo/release-action@v1
+        with:
+          name: "${{ env.NOW }} | QNAP-301W OpenWrt 25.12 NSS"
+          commit: "${{ github.ref_name }}"
+          tag: "qnap-301w-25.12-nss-${{ env.NOW }}"
+          generateReleaseNotes: true
+          makeLatest: ${{ github.event.inputs.make_latest == 'true' }}
+          artifacts: |
+            bin/targets/qualcommax/ipq807x/*qnap_301w*
+            bin/targets/qualcommax/ipq807x/sha256sums
+          token: ${{ secrets.GITHUB_TOKEN }}

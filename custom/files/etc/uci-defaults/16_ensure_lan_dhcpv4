@@ -1,0 +1,41 @@
+#!/bin/sh
+# Ensure LAN DHCPv4 stays enabled after first boot (OpenWrt router default).
+#
+# 15_odhcpd sets dhcp.lan.dhcpv4 from board.json lan.protocol. If that JSON
+# is incomplete at run time, it leaves dhcpv4='disabled' and clients get no
+# address. When network.lan is static, keep the normal DHCPv4 server.
+#
+# Keep-settings: only repair the broken empty/disabled case. Do not rewrite
+# start/limit/leasetime and do not touch WAN / other interfaces.
+# dhcpv4=server is left alone, including a deliberate ignore. ignore is
+# removed only together with the empty/disabled repair, because that combo
+# is what 15_odhcpd leaves behind when board.json has no lan protocol.
+
+[ -f /etc/config/dhcp ] || exit 0
+
+lan_proto="$(uci -q get network.lan.proto)"
+[ "$lan_proto" = "static" ] || exit 0
+
+# Create dhcp.lan only if completely missing
+if ! uci -q get dhcp.lan >/dev/null; then
+	uci -q batch <<-EOF
+		set dhcp.lan=dhcp
+		set dhcp.lan.interface='lan'
+		set dhcp.lan.start='100'
+		set dhcp.lan.limit='150'
+		set dhcp.lan.leasetime='12h'
+	EOF
+fi
+
+# Only the 15_odhcpd breakage: empty or 'disabled' → server
+case "$(uci -q get dhcp.lan.dhcpv4)" in
+	server) ;;
+	""|disabled)
+		uci -q set dhcp.lan.dhcpv4='server'
+		# ignore is part of the same broken first-boot combo
+		uci -q delete dhcp.lan.ignore 2>/dev/null || true
+		;;
+esac
+
+uci -q commit dhcp
+exit 0

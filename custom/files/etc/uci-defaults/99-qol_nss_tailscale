@@ -1,0 +1,20 @@
+#!/bin/sh
+# First-boot Tailscale enable only.
+# NSS pins live in 99-nss-perf-pins (separate name so keep-settings re-applies them).
+
+if [ -x /etc/init.d/tailscale ]; then
+	if /etc/init.d/tailscale enabled 2>/dev/null; then
+		:
+	else
+		_ts_off=0
+		for _f in /etc/rc.d/K*tailscale; do
+			[ -e "$_f" ] && _ts_off=1
+		done
+		# State file means the device was already joined / configured
+		if [ "$_ts_off" -eq 0 ] && [ ! -f /etc/tailscale/tailscaled.state ]; then
+			/etc/init.d/tailscale enable
+		fi
+	fi
+fi
+
+exit 0
