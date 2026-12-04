@@ -1208,21 +1208,38 @@ Signed-off-by: Gautham Kumar Senthilkumaran <quic_gauthamk@quicinc.com>
  		if (!is_multicast_ether_addr(skb->data)) {
  			struct sta_info *next_hop;
  			bool mpp_lookup = true;
-@@ -2976,10 +2986,10 @@ static struct sk_buff *ieee80211_build_h
+@@ -2971,9 +2971,8 @@ static struct sk_buff *ieee80211_build_h
  
- 	skb_reset_mac_header(skb);
- 
--	info = IEEE80211_SKB_CB(skb);
+ 	/* set this up so failure paths can clean up ack skb */
+ 	info = IEEE80211_SKB_CB(skb);
 -	memset(info, 0, sizeof(*info));
--
+ 
 -	info->flags = info_flags;
-+#ifdef CPTCFG_MAC80211_MESH
-+nss_mesh:
-+#endif
 +	info->flags |= info_flags;
  	if (info_id) {
  		info->status_data = info_id;
  		info->status_data_idr = 1;
+@@ -3044,8 +3043,20 @@ static struct sk_buff *ieee80211_build_h
+ 	} else
+ 		memcpy(skb_push(skb, hdrlen), &hdr, hdrlen);
+ 
+ 	skb_reset_mac_header(skb);
+ 
++#ifdef CPTCFG_MAC80211_MESH
++	if (0) {
++nss_mesh:
++		info->flags |= info_flags;
++		if (info_id) {
++			info->status_data = info_id;
++			info->status_data_idr = 1;
++		}
++		info->band = band;
++	}
++#endif
++
+ 	if (likely(!cookie)) {
+ 		ctrl_flags |= u32_encode_bits(link_id,
+ 					      IEEE80211_TX_CTRL_MLO_LINK);
 @@ -4305,6 +4315,7 @@ void __ieee80211_subif_start_xmit(struct
  	struct sk_buff *next;
  	int len = skb->len;

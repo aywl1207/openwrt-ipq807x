@@ -72,10 +72,10 @@ Signed-off-by: Muna Sinada <msinada@codeaurora.org>
   * This function calculates the estimated airtime usage of a frame based on the
 --- a/include/uapi/linux/nl80211.h
 +++ b/include/uapi/linux/nl80211.h
-@@ -1361,6 +1361,10 @@
-  *	user space that the NAN new cluster has been joined. The cluster ID is
-  *	indicated by %NL80211_ATTR_MAC.
-  *
+@@ -1381,6 +1381,10 @@
+  *	%NL80211_CMD_NAN_SET_LOCAL_SCHED and %NL80211_ATTR_NAN_SCHED_DEFERRED)
+  *	has been completed. The presence of %NL80211_ATTR_NAN_SCHED_UPDATE_SUCCESS
+  *	indicates that the update was successful.
 + * @NL80211_CMD_UPDATE_HE_MUEDCA_PARAMS: Updated MU-EDCA parameters from driver.
 + *	This event is used to update dynamic MU-EDCA parameters in Beacon frame,
 + *	coming from driver and now need to be reflected in Beacon frame.
