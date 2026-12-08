@@ -1,1 +1,7 @@
-[ "$ACTION" = "add" -o "$ACTION" = "remove" ] && /sbin/block hotplug
+[ "$ACTION" = "add" -o "$ACTION" = "remove" ] || exit 0
+case "$DEVNAME" in
+	mtdblock*|mmcblk0*|ubiblock*|ubi[0-9]*|loop*|zram*|fit*)
+		exit 0
+		;;
+esac
+/sbin/block hotplug

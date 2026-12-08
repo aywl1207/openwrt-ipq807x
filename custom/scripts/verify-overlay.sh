@@ -73,6 +73,12 @@ check_file etc/sysctl.d/60-cloudflared-ping.conf
 check_file etc/sysctl.d/65-ram-opt.conf
 check_file etc/sysctl.d/zz-net-perf.conf
 check_file usr/lib/sqm/nss-zk.qos
+if [[ -L "${ROOT}/files/lib/firmware/qca-nss0.bin" ]] && [[ -L "${ROOT}/files/lib/firmware/qca-nss1.bin" ]]; then
+  log "OK  files/lib/firmware/qca-nss{0,1}.bin symlinks"
+else
+  log "FAIL missing files/lib/firmware/qca-nss{0,1}.bin symlinks"
+  fail=1
+fi
 check_x etc/hotplug.d/iface/99-sqm-enabled
 check_x etc/init.d/pstore-save
 check_x usr/sbin/mem-watch.sh
