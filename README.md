@@ -1,8 +1,8 @@
 ![OpenWrt logo](include/logo.png)
 
-[![Build QNAP-301W 25.12 NSS](https://github.com/aywl1207/openwrt-ipq807x/actions/workflows/build-ipq807x.yml/badge.svg?branch=main)](https://github.com/aywl1207/openwrt-ipq807x/actions/workflows/build-ipq807x.yml)
+[![Build QNAP-301W 25.12 NSS](https://github.com/aywl1207/openwrt-ipq807x-qnap-301w/actions/workflows/build-ipq807x.yml/badge.svg?branch=main)](https://github.com/aywl1207/openwrt-ipq807x-qnap-301w/actions/workflows/build-ipq807x.yml)
 
-# openwrt-ipq807x (`main`)
+# openwrt-ipq807x-qnap-301w (`main`)
 
 Streamlined single-device OpenWrt firmware for **QNAP QHora-301W** (`qualcommax/ipq807x`, 1 GB RAM), combining official **[OpenWrt `openwrt-25.12`](https://github.com/openwrt/openwrt/tree/openwrt-25.12)** (Linux 6.12 LTS, `apk`) with **[qosmio/openwrt-ipq](https://github.com/qosmio/openwrt-ipq)** Qualcomm **NSS 12.5** hardware offloading and the companion **[aywl1207/nss-packages](https://github.com/aywl1207/nss-packages)** feed (`NSS-12.5-K6.x`).
 
