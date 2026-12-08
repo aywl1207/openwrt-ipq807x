@@ -1,8 +1,8 @@
 ![OpenWrt logo](include/logo.png)
 
-[![Build QNAP-301W 25.12 NSS](https://github.com/aywl1207/openwrt-ipq807x-qnap-301w/actions/workflows/build-ipq807x.yml/badge.svg?branch=main)](https://github.com/aywl1207/openwrt-ipq807x-qnap-301w/actions/workflows/build-ipq807x.yml)
+[![Build QNAP-301W 25.12 NSS](https://github.com/aywl1207/openwrt-ipq807x-qnap-301w/actions/workflows/build-ipq807x.yml/badge.svg?branch=openwrt-25.12-nss)](https://github.com/aywl1207/openwrt-ipq807x-qnap-301w/actions/workflows/build-ipq807x.yml)
 
-# openwrt-ipq807x-qnap-301w (`main`)
+# openwrt-ipq807x-qnap-301w (`openwrt-25.12-nss`)
 
 Streamlined single-device OpenWrt firmware for **QNAP QHora-301W** (`qualcommax/ipq807x`, 1 GB RAM), combining official **[OpenWrt `openwrt-25.12`](https://github.com/openwrt/openwrt/tree/openwrt-25.12)** (Linux 6.12 LTS, `apk`) with **[qosmio/openwrt-ipq](https://github.com/qosmio/openwrt-ipq)** Qualcomm **NSS 12.5** hardware offloading and the companion **[aywl1207/nss-packages](https://github.com/aywl1207/nss-packages)** feed (`NSS-12.5-K6.x`).
 
@@ -57,7 +57,7 @@ custom/config/qnap_301w.config → make defconfig → force_device_rootfs_packag
 
 ### GitHub Actions (GitHub-Hosted Runner)
 
-Go to **Actions → Build QNAP-301W 25.12 NSS → Run workflow**, select branch **`main`**, choose whether to mark as `make_latest` / `prerelease`, and run. The workflow builds on `ubuntu-24.04` with `dl/` caching, uploads 7-day workflow artifacts, and publishes a GitHub Release (`*qnap_301w*` and `sha256sums`).
+Go to **Actions → Build QNAP-301W 25.12 NSS → Run workflow**, select branch **`openwrt-25.12-nss`**, choose whether to mark as `make_latest` / `prerelease`, and run. The workflow builds on `ubuntu-24.04` with `dl/` caching, uploads 7-day workflow artifacts, and publishes a GitHub Release (`*qnap_301w*` and `sha256sums`).
 
 ### Local / Container Build (x86_64 or ARM64 Linux)
 
