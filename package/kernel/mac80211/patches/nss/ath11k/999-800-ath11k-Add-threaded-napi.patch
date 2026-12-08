@@ -26,14 +26,17 @@
  		netif_napi_add(irq_grp->napi_ndev, &irq_grp->napi,
  			       ath11k_ahb_ext_grp_napi_poll);
  
-@@ -620,6 +625,8 @@ static int ath11k_ahb_config_ext_irq(str
+@@ -639,9 +644,11 @@ static int ath11k_ahb_config_ext_irq(str
  		}
+ 
+ 		irq_grp->num_irq = num_irq;
  	}
  
 +	devidx++;
 +
  	return 0;
- }
+ 
+ err_request_irq:
  
 --- a/drivers/net/wireless/ath/ath11k/pcic.c
 +++ b/drivers/net/wireless/ath/ath11k/pcic.c

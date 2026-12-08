@@ -839,7 +839,7 @@ Signed-off-by: Gautham Kumar Senthilkumaran <quic_gauthamk@quicinc.com>
  /**
   * mesh_path_assign_nexthop - update mesh path next hop
   *
-@@ -241,16 +299,23 @@ static void mesh_path_move_to_queue(stru
+@@ -241,17 +299,25 @@ static void mesh_path_move_to_queue(stru
  
  
  static struct mesh_path *mpath_lookup(struct mesh_table *tbl, const u8 *dst,
@@ -848,16 +848,19 @@ Signed-off-by: Gautham Kumar Senthilkumaran <quic_gauthamk@quicinc.com>
 +				      bool is_mpath)
  {
  	struct mesh_path *mpath;
-+	bool update;
-+	struct sta_info *next_hop;
++	bool update = false;
++	struct sta_info *next_hop = NULL;
  
  	mpath = rhashtable_lookup(&tbl->rhead, dst, mesh_rht_params);
  
- 	if (mpath && mpath_expired(mpath)) {
+ 	if (mpath) {
  		spin_lock_bh(&mpath->state_lock);
-+		next_hop = rcu_dereference(mpath->next_hop);
-+		update = !!(mpath->flags & MESH_PATH_ACTIVE);
- 		mpath->flags &= ~MESH_PATH_ACTIVE;
+-		if (mpath_expired(mpath))
++		if (mpath_expired(mpath)) {
++			next_hop = rcu_dereference(mpath->next_hop);
++			update = !!(mpath->flags & MESH_PATH_ACTIVE);
+ 			mpath->flags &= ~MESH_PATH_ACTIVE;
++		}
  		spin_unlock_bh(&mpath->state_lock);
 +		if (update && is_mpath)
 +			mesh_nss_offld_path_update(mpath, true, next_hop ? next_hop->addr : NULL);
@@ -936,7 +939,7 @@ Signed-off-by: Gautham Kumar Senthilkumaran <quic_gauthamk@quicinc.com>
 - * @sdata: local subif
 - * @dst: destination address of the path (ETH_ALEN length)
 - *
-- * Returns: 0 on success
+- * Returns: the new or the existing path on success, an ERR_PTR() on failure
 - *
 - * State: the initial state of the new path is set to 0
 - */

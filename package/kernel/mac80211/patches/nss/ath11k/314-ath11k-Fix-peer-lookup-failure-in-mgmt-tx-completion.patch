@@ -23,13 +23,12 @@ Signed-off-by: Rameshkumar Sundaram <ramess@codeaurora.org>
 
 --- a/drivers/net/wireless/ath/ath11k/mac.c
 +++ b/drivers/net/wireless/ath/ath11k/mac.c
-@@ -7614,8 +7614,10 @@ err_vdev_del:
+@@ -7640,7 +7640,9 @@ err_vdev_del:
  	kfree(arvif->vlan_keyid_map);
  	ath11k_peer_cleanup(ar, arvif->vdev_id);
  
 +	spin_lock_bh(&ar->data_lock);
- 	idr_for_each(&ar->txmgmt_idr,
- 		     ath11k_mac_vif_txmgmt_idr_remove, vif);
+ 	ath11k_mac_vif_txmgmt_cleanup(ar, vif);
 +	spin_unlock_bh(&ar->data_lock);
  
  	for (i = 0; i < DP_TCL_NUM_RING_MAX; i++) {

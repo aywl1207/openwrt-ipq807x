@@ -121,7 +121,7 @@ Signed-off-by: Sriram R <quic_srirrama@quicinc.com>
  
  	offload_flags = get_bss_sdata(sdata)->vif.offload_flags;
  	offload = offload_flags & IEEE80211_OFFLOAD_DECAP_ENABLED;
-@@ -4909,6 +4914,10 @@ static bool ieee80211_invoke_fast_rx(str
+@@ -4933,7 +4938,11 @@ static bool ieee80211_invoke_fast_rx(str
  		u8 sa[ETH_ALEN];
  	} addrs __aligned(2);
  	struct ieee80211_sta_rx_stats *stats;
@@ -129,6 +129,7 @@ Signed-off-by: Sriram R <quic_srirrama@quicinc.com>
 +	struct mesh_path *mppath;
 +	u8 da_offs = fast_rx->da_offs, sa_offs = fast_rx->sa_offs;
 +	struct ieee80211_sub_if_data *sdata = rx->sdata;
+ 	u32 encoded_rate;
  
  	/* for parallel-rx, we need to have DUP_VALIDATED, otherwise we write
  	 * to a common data structure; drivers can implement that per queue
