@@ -73,10 +73,12 @@ check_file etc/sysctl.d/60-cloudflared-ping.conf
 check_file etc/sysctl.d/65-ram-opt.conf
 check_file etc/sysctl.d/zz-net-perf.conf
 check_file usr/lib/sqm/nss-zk.qos
-if [[ -L "${ROOT}/files/lib/firmware/qca-nss0.bin" ]] && [[ -L "${ROOT}/files/lib/firmware/qca-nss1.bin" ]]; then
-  log "OK  files/lib/firmware/qca-nss{0,1}.bin symlinks"
+# qca-nss{0,1}.bin retail symlinks are now provided by aywl1207/nss-packages (firmware/nss-firmware)
+if grep -q 'qca-nss0\.bin' "${ROOT}/feeds/nss_packages/firmware/nss-firmware/Makefile" 2>/dev/null \
+  && grep -q 'qca-nss1\.bin' "${ROOT}/feeds/nss_packages/firmware/nss-firmware/Makefile" 2>/dev/null; then
+  log "OK  nss-packages firmware/nss-firmware provides qca-nss{0,1}.bin symlinks"
 else
-  log "FAIL missing files/lib/firmware/qca-nss{0,1}.bin symlinks"
+  log "FAIL nss-packages firmware/nss-firmware missing qca-nss{0,1}.bin symlinks"
   fail=1
 fi
 check_x etc/hotplug.d/iface/99-sqm-enabled
