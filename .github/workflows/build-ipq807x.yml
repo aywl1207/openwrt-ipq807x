@@ -133,7 +133,6 @@ jobs:
           generateReleaseNotes: true
           prerelease: ${{ github.event.inputs.prerelease == 'true' }}
           makeLatest: ${{ github.event.inputs.make_latest == 'true' }}
-          artifacts: |
-            bin/targets/qualcommax/ipq807x/*qnap_301w*
-            bin/targets/qualcommax/ipq807x/sha256sums
+          artifactErrorsFailBuild: true
+          artifacts: "bin/targets/qualcommax/ipq807x/*qnap_301w*,bin/targets/qualcommax/ipq807x/sha256sums"
           token: ${{ secrets.GITHUB_TOKEN }}
