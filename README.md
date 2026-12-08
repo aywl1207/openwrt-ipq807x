@@ -1,6 +1,6 @@
 ![OpenWrt logo](include/logo.png)
 
-[![Build QNAP-301W 25.12 NSS](https://github.com/aywl1207/openwrt-ipq807x-qnap-301w/actions/workflows/build-ipq807x.yml/badge.svg?branch=openwrt-25.12-nss)](https://github.com/aywl1207/openwrt-ipq807x-qnap-301w/actions/workflows/build-ipq807x.yml)
+[![Build QNAP-301W 25.12 NSS](https://github.com/aywl1207/openwrt-ipq807x-qnap-301w/actions/workflows/build-ipq807x.yml/badge.svg)](https://github.com/aywl1207/openwrt-ipq807x-qnap-301w/actions/workflows/build-ipq807x.yml)
 
 # openwrt-ipq807x-qnap-301w (`openwrt-25.12-nss`)
 
