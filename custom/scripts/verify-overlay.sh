@@ -73,7 +73,7 @@ check_file etc/sysctl.d/60-cloudflared-ping.conf
 check_file etc/sysctl.d/65-ram-opt.conf
 check_file etc/sysctl.d/zz-net-perf.conf
 check_file usr/lib/sqm/nss-zk.qos
-# qca-nss{0,1}.bin retail symlinks are now provided by aywl1207/nss-packages (firmware/nss-firmware)
+# qca-nss{0,1}.bin retail symlinks are now provided by alan-yen/nss-packages (firmware/nss-firmware)
 if grep -q 'qca-nss0\.bin' "${ROOT}/feeds/nss_packages/firmware/nss-firmware/Makefile" 2>/dev/null \
   && grep -q 'qca-nss1\.bin' "${ROOT}/feeds/nss_packages/firmware/nss-firmware/Makefile" 2>/dev/null; then
   log "OK  nss-packages firmware/nss-firmware provides qca-nss{0,1}.bin symlinks"

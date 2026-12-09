@@ -1,10 +1,10 @@
 ![OpenWrt logo](include/logo.png)
 
-[![Build QNAP-301W 25.12 NSS](https://github.com/aywl1207/openwrt-ipq807x-qnap-301w/actions/workflows/build-ipq807x.yml/badge.svg)](https://github.com/aywl1207/openwrt-ipq807x-qnap-301w/actions/workflows/build-ipq807x.yml)
+[![Build QNAP-301W 25.12 NSS](https://github.com/alan-yen/openwrt-ipq807x-qnap-301w/actions/workflows/build-ipq807x.yml/badge.svg)](https://github.com/alan-yen/openwrt-ipq807x-qnap-301w/actions/workflows/build-ipq807x.yml)
 
 # openwrt-ipq807x-qnap-301w (`openwrt-25.12-nss`)
 
-Streamlined single-device OpenWrt firmware for **QNAP QHora-301W** (`qualcommax/ipq807x`, 1 GB RAM), combining official **[OpenWrt `openwrt-25.12`](https://github.com/openwrt/openwrt/tree/openwrt-25.12)** (Linux 6.12 LTS, `apk`) with **[qosmio/openwrt-ipq](https://github.com/qosmio/openwrt-ipq)** Qualcomm **NSS 12.5** hardware offloading and the companion **[aywl1207/nss-packages](https://github.com/aywl1207/nss-packages)** feed (`NSS-12.5-K6.x`).
+Streamlined single-device OpenWrt firmware for **QNAP QHora-301W** (`qualcommax/ipq807x`, 1 GB RAM), combining official **[OpenWrt `openwrt-25.12`](https://github.com/openwrt/openwrt/tree/openwrt-25.12)** (Linux 6.12 LTS, `apk`) with **[qosmio/openwrt-ipq](https://github.com/qosmio/openwrt-ipq)** Qualcomm **NSS 12.5** hardware offloading and the companion **[alan-yen/nss-packages](https://github.com/alan-yen/nss-packages)** feed (`NSS-12.5-K6.x`).
 
 All fork-owned configurations, overlays, local packages, and build scripts live under [`custom/`](custom/). The legacy `custom_main_nss` branch is preserved as an archive.
 
@@ -14,7 +14,7 @@ All fork-owned configurations, overlays, local packages, and build scripts live 
 |---|---|
 | **Target** | QNAP QHora-301W only (`qualcommax/ipq807x`, 512M ath11k / 1 GB RAM profile, `apk`, dual 10G Aquantia AQR113C PHY) |
 | **Kernel & Wi-Fi** | Linux 6.12 LTS (`openwrt-25.12`) + `ath11k` NSS Wi-Fi offload (`WLAN.HK.2.9.0.1-02146` + `999-904-Revert-233` 2K RX buffer alignment), `wpad-openssl` (WPA3 SAE + 802.11k/v) |
-| **NSS Offload** | `nss-drv`, `nss-dp`, `nss-ecm`, `nss-crypto`, `qdisc`, `igs`, `bridge-mgr`, `vlan-mgr` (NHSS **12.5**, via [`aywl1207/nss-packages`](https://github.com/aywl1207/nss-packages)) |
+| **NSS Offload** | `nss-drv`, `nss-dp`, `nss-ecm`, `nss-crypto`, `qdisc`, `igs`, `bridge-mgr`, `vlan-mgr` (NHSS **12.5**, via [`alan-yen/nss-packages`](https://github.com/alan-yen/nss-packages)) |
 | **SQM** | `nss-zk.qos` (`nsstbl` + `nssfq_codel`, 50 ms interval, deferred `S99sqm-nss-defer`, safe live reload) |
 | **VPN & Tunnel** | `tailscale` (stripped `-s -w`, `GOGC=10`, `GOMEMLIMIT=128MiB`, LuCI zh-TW) + `cloudflared` (disabled by default) |
 | **DNS** | `dnsmasq` + `https-dns-proxy` (DoH) + custom [`luci-app-dns-rewrites`](custom/feed/luci-app-dns-rewrites/) |
@@ -26,7 +26,7 @@ Unused bloat (`ttyd`, `miniupnpd`, `ddns`, `wifi_schedule`, `haveged`, legacy `i
 
 ## Key QNAP QHora-301W Fixes
 
-- **NSS Boot Coldplug Stall Fix**: `package/system/fstools/files/mount.hotplug` skips internal flash/block devices (`mtdblock*`, `mmcblk0*`, `ubi*`, `loop*`, `zram*`, `fit*`) while preserving external USB auto-mount, and [`aywl1207/nss-packages`](https://github.com/aywl1207/nss-packages) pre-creates `qca-nss0.bin` / `qca-nss1.bin` retail symlinks at package install time — eliminating the ~20s `procd` stall inside `nss_hal_probe()` and keeping wired EDMA RX healthy on all ports (`10g-1`, `10g-2`, `lan1`–`lan4`).
+- **NSS Boot Coldplug Stall Fix**: `package/system/fstools/files/mount.hotplug` skips internal flash/block devices (`mtdblock*`, `mmcblk0*`, `ubi*`, `loop*`, `zram*`, `fit*`) while preserving external USB auto-mount, and [`alan-yen/nss-packages`](https://github.com/alan-yen/nss-packages) pre-creates `qca-nss0.bin` / `qca-nss1.bin` retail symlinks at package install time — eliminating the ~20s `procd` stall inside `nss_hal_probe()` and keeping wired EDMA RX healthy on all ports (`10g-1`, `10g-2`, `lan1`–`lan4`).
 - **ath11k 512M NSS Profile Alignment**: Uses `WLAN.HK.2.9.0.1-02146` firmware with `999-904-Revert-233` so `ath11k_nss_init` keeps 2048-byte `DP_RX_BUFFER_SIZE` with `CONFIG_ATH11K_MEM_PROFILE_512M=y`.
 
 ## NSS Rules to Keep in Mind
@@ -43,8 +43,8 @@ custom/config/qnap_301w.config → make defconfig → force_device_rootfs_packag
 
 | Path / Repo | Role |
 |---|---|
-| [`aywl1207/nss-packages`](https://github.com/aywl1207/nss-packages) (`NSS-12.5-K6.x`) | Companion NSS 12.5 feed (`nss-firmware` pre-created symlinks, `qca-nss-drv` NAPI IRQ & FW rebuild fixes, `qca-nss-ecm` directional UDP QoS fix, `qca-ssdk-shell` parallel build fix) |
-| `feeds.conf.default` | Official `openwrt-25.12` (`packages`, `luci`, `routing`) + `aywl1207/nss-packages` (`NSS-12.5-K6.x`) + `sqm-scripts-nss` + `qosmio/packages-extra` |
+| [`alan-yen/nss-packages`](https://github.com/alan-yen/nss-packages) (`NSS-12.5-K6.x`) | Companion NSS 12.5 feed (`nss-firmware` pre-created symlinks, `qca-nss-drv` NAPI IRQ & FW rebuild fixes, `qca-nss-ecm` directional UDP QoS fix, `qca-ssdk-shell` parallel build fix) |
+| `feeds.conf.default` | Official `openwrt-25.12` (`packages`, `luci`, `routing`) + `alan-yen/nss-packages` (`NSS-12.5-K6.x`) + `sqm-scripts-nss` + `qosmio/packages-extra` |
 | `custom/config/qnap_301w.config` | Single-device QNAP QHora-301W Kconfig seed |
 | `custom/config/required_symbols.txt` | Required `CONFIG_*=y` assertions checked in CI |
 | `custom/feed/` | Local OpenWrt feed (`luci-app-dns-rewrites`, `luci-app-wol-api`, `udp-broadcast-relay-redux`) |
